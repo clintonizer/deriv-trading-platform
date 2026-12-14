@@ -176,21 +176,50 @@ body.dark-mode .auth-card input{background:#101827;color:#e6edf8;border-color:#4
 <div class="toast" id="toast" role="status"></div>
 <script>
 const DERIV_APP_ID = '35erQ12d6tVweDi9VWqYQ';
+const DERIV_AUTH_URL = 'https://auth.deriv.com/oauth2/auth';
+const DERIV_TOKEN_URL = 'https://auth.deriv.com/oauth2/token';
 const REDIRECT_URI = 'https://deriv-trading-platform-eafr.onrender.com';
+const OAUTH_SCOPE = 'trade';
 let derivWS = null;
 let derivState = { token: null, loginid: null, currency: 'USD', balance: 0 };
 
 function notify(msg){const t=document.getElementById('toast');t.textContent=msg;t.classList.add('show');setTimeout(()=>t.classList.remove('show'),2600)}
 
-// 1. Redirect straight to Deriv OAuth with explicit redirect_uri
-function startDerivOAuth(){
-  const params = new URLSearchParams({
-    app_id: DERIV_APP_ID,
-    l: 'EN',
-    brand: 'deriv',
-    redirect_uri: REDIRECT_URI
-  });
-  window.location.href = `https://oauth.deriv.com/oauth2/authorize?${params.toString()}`;
+function generateRandomString(length = 64){
+  const charset = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~';
+  const randomValues = new Uint8Array(length);
+  crypto.getRandomValues(randomValues);
+  return Array.from(randomValues, (v) => charset[v % charset.length]).join('');
+}
+
+async function generateCodeChallenge(codeVerifier){
+  const encoder = new TextEncoder();
+  const digest = await crypto.subtle.digest('SHA-256', encoder.encode(codeVerifier));
+  return btoa(String.fromCharCode(...new Uint8Array(digest)))
+    .replace(/\+/g, '-')
+    .replace(/\//g, '_')
+    .replace(/=+$/, '');
+}
+
+// 1. Redirect to Deriv OAuth 2.0 PKCE endpoint with explicit redirect_uri
+async function startDerivOAuth(){
+  const state = generateRandomString(32);
+  const codeVerifier = generateRandomString(64);
+  const codeChallenge = await generateCodeChallenge(codeVerifier);
+
+  sessionStorage.setItem('deriv_oauth_state', state);
+  sessionStorage.setItem('deriv_code_verifier', codeVerifier);
+
+  const authUrl = new URL(DERIV_AUTH_URL);
+  authUrl.searchParams.set('client_id', DERIV_APP_ID);
+  authUrl.searchParams.set('response_type', 'code');
+  authUrl.searchParams.set('redirect_uri', REDIRECT_URI);
+  authUrl.searchParams.set('scope', OAUTH_SCOPE);
+  authUrl.searchParams.set('state', state);
+  authUrl.searchParams.set('code_challenge', codeChallenge);
+  authUrl.searchParams.set('code_challenge_method', 'S256');
+
+  window.location.href = authUrl.toString();
 }
 
 function openDerivSignup(){
@@ -198,15 +227,14 @@ function openDerivSignup(){
   startDerivOAuth();
 }
 
-// 2. Capture OAuth token or authorization code on return from Deriv & clean URL bar
-function handleDerivRedirect(){
+// 2. Capture OAuth 2.0 code/state on return from Deriv, exchange for token, & clean URL bar
+async function handleDerivRedirect(){
   const searchParams = new URLSearchParams(window.location.search);
   const hashString = window.location.hash.startsWith('#') ? window.location.hash.slice(1) : '';
   const hashParams = new URLSearchParams(hashString);
 
-  const token1 = searchParams.get('token1') || hashParams.get('token1');
-  const acct1 = searchParams.get('acct1') || hashParams.get('acct1');
   const authCode = searchParams.get('code') || hashParams.get('code');
+  const returnedState = searchParams.get('state') || hashParams.get('state');
   const oauthError = searchParams.get('error_description') || searchParams.get('error') || hashParams.get('error');
 
   if(oauthError){
@@ -215,15 +243,53 @@ function handleDerivRedirect(){
     return;
   }
 
-  if(token1){
-    sessionStorage.setItem('deriv_token', token1);
-    if(acct1) sessionStorage.setItem('deriv_acct', acct1);
-    window.history.replaceState({}, document.title, REDIRECT_URI);
-  } else if(authCode){
-    sessionStorage.setItem('deriv_auth_code', authCode);
-    window.history.replaceState({}, document.title, REDIRECT_URI);
-    document.getElementById('panelNotice').textContent = 'Authorization code received; server token exchange required.';
-    notify('Deriv authorization code received.');
+  if(!authCode) return;
+
+  const savedState = sessionStorage.getItem('deriv_oauth_state');
+  const codeVerifier = sessionStorage.getItem('deriv_code_verifier');
+
+  sessionStorage.removeItem('deriv_oauth_state');
+  sessionStorage.removeItem('deriv_code_verifier');
+  window.history.replaceState({}, document.title, REDIRECT_URI);
+
+  if(!returnedState || returnedState !== savedState || !codeVerifier){
+    notify('OAuth state or PKCE verifier check failed. Please try logging in again.');
+    return;
+  }
+
+  document.getElementById('panelNotice').textContent = 'Completing Deriv OAuth token exchange...';
+
+  const body = new URLSearchParams({
+    grant_type: 'authorization_code',
+    client_id: DERIV_APP_ID,
+    code: authCode,
+    redirect_uri: REDIRECT_URI,
+    code_verifier: codeVerifier
+  });
+
+  try {
+    const response = await fetch(DERIV_TOKEN_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: body.toString()
+    });
+    const tokenData = await response.json();
+
+    if(!response.ok || !tokenData.access_token){
+      const errMsg = tokenData.error_description || tokenData.error || 'Token exchange failed';
+      document.getElementById('panelNotice').textContent = 'Deriv login failed: ' + errMsg;
+      notify('Deriv token error: ' + errMsg);
+      return;
+    }
+
+    sessionStorage.setItem('deriv_token', tokenData.access_token);
+    if(tokenData.refresh_token){
+      sessionStorage.setItem('deriv_refresh_token', tokenData.refresh_token);
+    }
+    initDerivConnection();
+  } catch (err) {
+    document.getElementById('panelNotice').textContent = 'Network error during Deriv token exchange.';
+    notify('Network error during token exchange.');
   }
 }
 
@@ -231,6 +297,10 @@ function handleDerivRedirect(){
 function initDerivConnection(){
   const token = sessionStorage.getItem('deriv_token');
   if(!token) return;
+
+  if(derivWS && (derivWS.readyState === WebSocket.OPEN || derivWS.readyState === WebSocket.CONNECTING)){
+    derivWS.close();
+  }
 
   derivWS = new WebSocket(`wss://ws.derivws.com/websockets/v3?app_id=${DERIV_APP_ID}`);
   derivWS.onopen = () => {
@@ -271,6 +341,7 @@ function updateConnectedUI(loginid, currency, balance, isVirtual){
   document.getElementById('acctBadgeBtn').addEventListener('click', startDerivOAuth);
   document.getElementById('logoutBtn').addEventListener('click', () => {
     sessionStorage.removeItem('deriv_token');
+    sessionStorage.removeItem('deriv_refresh_token');
     sessionStorage.removeItem('deriv_acct');
     window.location.reload();
   });
@@ -339,8 +410,10 @@ document.getElementById('fullscreenToggle').addEventListener('click',async e=>{e
 document.getElementById('xmlPicker').addEventListener('change',async e=>{const file=e.target.files[0];if(!file)return;if(!file.name.toLowerCase().endsWith('.xml')){notify('Please select an XML file.');e.target.value='';return}try{const xml=await file.text();if(!xml.trim().startsWith('<')){notify('This file does not appear to be valid XML.');return}document.getElementById('status').textContent='XML file loaded';document.getElementById('panelContent').textContent=(window.pendingBotName?window.pendingBotName+' — ':'')+file.name+' loaded and ready.';notify(file.name+' loaded successfully.')}catch(err){notify('Could not read the selected file.')}e.target.value='';});
 
 // Run on page load
-handleDerivRedirect();
-initDerivConnection();
+(async () => {
+  await handleDerivRedirect();
+  initDerivConnection();
+})();
 </script>
 </body>
 </html>
