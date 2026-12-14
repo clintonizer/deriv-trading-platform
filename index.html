@@ -1,114 +1,224 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="description" content="A third-party trading dashboard starter interface.">
-  <title>Deriv Trading Platform | Dashboard</title>
-  <link rel="stylesheet" href="styles.css">
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="theme-color" content="#f5f7fc">
+<title>Successfulapp | Free Bots</title>
+<style>
+:root{--blue:#2464d8;--blue2:#4b82ee;--ink:#19345f;--muted:#6d7890;--line:#e6ebf4;--bg:#f4f6fb}
+*{box-sizing:border-box}body{margin:0;font-family:Inter,Segoe UI,Arial,sans-serif;color:var(--ink);background:var(--bg);font-size:14px}
+.topbar{height:48px;background:#fff;border-bottom:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;padding:0 20px;position:sticky;top:0;z-index:5}
+.brand{display:flex;align-items:center;gap:10px;font-weight:800;font-size:16px;color:#1f4f9e}.brand-mark{width:28px;height:28px;border-radius:8px;background:linear-gradient(135deg,#8ebaff,#245cc8);display:grid;place-items:center;color:white;font-weight:900}
+.top-actions{display:flex;gap:10px}.top-actions button,.menu-btn{border:1px solid #cbd7eb;background:#fff;color:#31598e;border-radius:20px;padding:7px 15px;font-weight:700;cursor:pointer}
+.nav{display:flex;gap:9px;padding:10px 14px;background:#fff;border-bottom:1px solid var(--line);overflow-x:auto;white-space:nowrap;scrollbar-width:thin}
+.nav a{background:linear-gradient(180deg,#6594f3,#2860cc);color:#fff;text-decoration:none;border-radius:24px;padding:9px 16px;font-weight:700;font-size:12px;box-shadow:0 3px 8px #255fc52b;flex:none}
+.nav a.active{background:linear-gradient(180deg,#2c6bdc,#174cae)}
+.layout{display:grid;grid-template-columns:minmax(0,1fr) 292px;gap:12px;max-width:1600px;margin:auto;padding:16px 14px 24px;min-height:calc(100vh - 104px)}
+.main{min-width:0;background:radial-gradient(ellipse at 45% 10%,#fff 0,#f7f7fc 45%,#edf1f9 100%);border-radius:16px;padding:18px clamp(14px,4vw,52px)}
+.intro{background:#fff;border:1px solid #e8ebf3;border-radius:18px;padding:16px 20px;max-width:310px;margin:0 0 20px;box-shadow:0 5px 18px #253e6a0a}
+.intro h1{margin:0 0 7px;font-size:21px;color:#2256a8}.intro strong{font-size:12px}.intro p{font-size:11px;color:var(--muted);margin:7px 0 0}
+.bot-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
+.bot-card{background:#fff;border:1px solid #e6eaf2;border-radius:17px;padding:8px;box-shadow:0 5px 18px #203c6910;min-width:0}
+.art{height:158px;border-radius:12px;position:relative;overflow:hidden;background:linear-gradient(135deg,#14243b,#435a7a 52%,#d7dce7);display:flex;align-items:center;justify-content:center}
+.art:before{content:"";position:absolute;inset:12px 10px 24px;border:1px solid #a9c9ed55;border-radius:8px;background:repeating-linear-gradient(0deg,transparent 0 25px,#b9d6f522 26px),repeating-linear-gradient(90deg,transparent 0 38px,#b9d6f522 39px)}
+.chartline{position:absolute;left:8%;right:8%;top:40%;height:42%;border-bottom:2px solid #56d7b5;transform:skewY(-13deg);opacity:.9}
+.robot{position:relative;z-index:1;width:86px;height:92px;margin-top:34px;border-radius:42% 42% 24% 24%;background:linear-gradient(110deg,#e8edf4,#8998aa 55%,#dce4ee);box-shadow:inset -8px -4px 12px #34445c66,0 10px 18px #0005}
+.robot:before{content:"";position:absolute;left:13px;right:13px;top:20px;height:28px;border-radius:12px;background:linear-gradient(90deg,#172a44,#0b1830);box-shadow:inset 0 0 10px #4fe4ff}
+.robot:after{content:"";position:absolute;left:27px;top:31px;width:32px;height:5px;border-radius:50%;background:#64eaff;filter:blur(2px)}
+.robot .arm{position:absolute;top:56px;width:23px;height:50px;background:linear-gradient(90deg,#dce4ee,#7e8ca0);border-radius:15px}
+.robot .left{left:-15px;transform:rotate(22deg)}.robot .right{right:-15px;transform:rotate(-22deg)}
+.digits{position:absolute;top:12px;left:10px;right:10px;display:flex;justify-content:space-around;color:#e8f3ff;font-weight:800;font-size:13px;z-index:2;text-shadow:0 1px 4px #000}
+.tag{position:absolute;z-index:3;top:8px;left:8px;background:#fff;color:#263d60;border-radius:10px;padding:4px 7px;font-size:8px;font-weight:800}
+.bot-info{padding:9px 3px 2px}.access{font-size:8px;letter-spacing:.8px;color:#b15b5b;font-weight:800}.bot-info h3{font-size:12px;margin:4px 0 9px;color:#273a5a}
+.load{width:100%;border:0;border-radius:18px;padding:8px;color:white;font-size:10px;font-weight:800;cursor:pointer;background:linear-gradient(90deg,#d84b4b,#9f1f2c)}
+.bot-card:nth-child(3n+2) .load{background:linear-gradient(90deg,#5769cf,#303a8d)}.bot-card:nth-child(3n) .load{background:linear-gradient(90deg,#d77b39,#9c3c16)}
+.bot-card:nth-child(3n+2) .art{background:linear-gradient(135deg,#101c30,#244d6b,#c2d4e4)}.bot-card:nth-child(3n) .art{background:linear-gradient(135deg,#283b32,#6e8c73,#d9d8ca)}
+.panel{background:#fff;border:1px solid var(--line);border-radius:14px;overflow:hidden;display:flex;flex-direction:column;min-height:600px;box-shadow:0 4px 16px #1e3b6a0a}
+.panel-head{display:flex;gap:8px;padding:10px;border-bottom:1px solid var(--line);align-items:center}.run{background:#2eb7a5;color:#fff;border:0;border-radius:7px;padding:9px 14px;font-weight:800;cursor:pointer}.status{flex:1;text-align:center;border:1px solid #e5e9ef;border-radius:7px;padding:8px;font-size:10px;color:#45536a}
+.account{padding:10px;border-bottom:1px solid var(--line);font-size:10px;color:#6d7890;display:flex;justify-content:space-between}
+.tabs{display:flex;border-bottom:2px solid #e8edf5}.tabs button{flex:1;padding:12px 3px;border:0;background:#fff;color:#6d7481;cursor:pointer;font-weight:600}.tabs button.selected{color:#214f9d;border-bottom:2px solid #2867d5;margin-bottom:-2px}
+.panel-content{flex:1;min-height:230px;display:grid;place-items:center;text-align:center;padding:20px;color:#68758b;font-size:11px;line-height:1.6}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:12px 5px;padding:14px 8px;background:#fbfcfe;border-top:1px solid var(--line);text-align:center}
+.stat label{display:block;font-size:9px;color:#536176;margin-bottom:5px}.stat strong{font-size:11px;color:#243c61;font-weight:600}
+.reset{margin:10px;width:calc(100% - 20px);padding:8px;border:1px solid #dce3ed;background:#fff;color:#7b8798;border-radius:6px;cursor:pointer}
+.notice{font-size:10px;color:#7c8798;text-align:center;padding:0 12px 12px}
+.toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:#1d3153;color:#fff;padding:10px 16px;border-radius:20px;font-size:12px;opacity:0;pointer-events:none;transition:.2s;z-index:10}.toast.show{opacity:1}
+@media(max-width:1050px){.layout{grid-template-columns:minmax(0,1fr) 270px}.bot-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:720px){.topbar{padding:0 12px}.brand{font-size:14px}.nav{padding:9px}.layout{display:flex;flex-direction:column;padding:10px}.main{padding:14px}.bot-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}.art{height:125px}.panel{min-height:430px}.panel-content{min-height:150px}}
+@media(max-width:430px){.bot-grid{grid-template-columns:1fr 1fr}.intro{max-width:none}.art{height:105px}.robot{transform:scale(.8)}.bot-info h3{font-size:11px}}
+
+.hamburger{width:30px;height:30px;border:0;background:transparent;display:flex;flex-direction:column;justify-content:center;gap:4px;padding:4px;cursor:pointer}
+.hamburger span{display:block;width:20px;height:2px;background:#526176;border-radius:2px}
+.drawer-overlay{position:fixed;inset:0;background:#14243b66;z-index:19;opacity:0;visibility:hidden;transition:.2s}
+.drawer-overlay.open{opacity:1;visibility:visible}
+.side-drawer{position:fixed;z-index:20;left:0;top:0;bottom:0;width:min(82vw,300px);background:#fff;transform:translateX(-105%);transition:transform .25s ease;overflow:auto;box-shadow:8px 0 28px #14274422;padding:8px 0}
+.side-drawer.open{transform:translateX(0)}
+.drawer-heading{height:52px;padding:0 18px;display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid #edf0f5;color:#285cae;font-size:17px}
+.drawer-heading button,.auth-close{border:0;background:transparent;font-size:25px;color:#64748b;cursor:pointer}
+.drawer-item{width:100%;display:flex;align-items:center;gap:18px;padding:15px 22px;border:0;background:#fff;color:#242a33;text-align:left;font-size:16px;font-weight:600;cursor:pointer}
+.drawer-item span{width:22px;text-align:center;font-size:19px;color:#333}
+.drawer-item:hover,.drawer-item.active{background:#e3f4f1}
+.drawer-toggle-row{padding:15px 22px;display:flex;align-items:center;justify-content:space-between;font-size:16px;font-weight:600;color:#242a33}
+.drawer-switch{width:48px;height:27px;border:0;border-radius:20px;background:#d4d7dc;padding:3px}
+.drawer-switch:after{content:"";display:block;width:21px;height:21px;border-radius:50%;background:#fff;transition:.2s}
+.drawer-switch.on{background:#55b9b2}.drawer-switch.on:after{transform:translateX(21px)}
+.drawer-divider{height:1px;background:#edf0f5;margin:8px 0}
+.auth-overlay{position:fixed;inset:0;background:#14243b77;z-index:30;display:none;align-items:center;justify-content:center;padding:16px}
+.auth-overlay.open{display:flex}
+.auth-card{width:min(100%,410px);background:#fff;border-radius:16px;padding:26px;position:relative;box-shadow:0 15px 45px #14243b33}
+.auth-card h2{margin:0 0 6px;color:#2459aa}.auth-card p{color:#718096;font-size:12px;line-height:1.5}
+.auth-card label{display:block;font-size:12px;font-weight:700;margin:15px 0 6px}
+.auth-card input{width:100%;padding:12px;border:1px solid #d9e1ed;border-radius:8px;outline:none}
+.auth-card input:focus{border-color:#5283dc}
+.auth-close{position:absolute;right:14px;top:8px}
+.auth-submit{width:100%;margin-top:20px;padding:12px;border:0;border-radius:8px;background:#2864d5;color:#fff;font-weight:800}
+.auth-foot{font-size:10px!important;margin-bottom:0}
+
+
+/* Collapsible bottom trading panel, matching the supplied mobile screenshot */
+.panel-toggle{display:none}
+@media(max-width:720px){
+  .layout{display:block;padding:10px 10px 132px}
+  .panel{position:fixed;z-index:8;left:0;right:0;bottom:0;width:100%;min-height:0;height:112px;border-radius:0;border-left:0;border-right:0;border-bottom:0;box-shadow:0 -5px 22px #14274420;overflow:hidden;transition:height .25s ease}
+  .panel-toggle{display:block;height:38px;width:100%;flex:none;border:0;border-bottom:1px solid var(--line);background:#fff;color:#111;font-size:29px;line-height:28px;font-weight:700}
+  .panel-head{height:91px;flex:none;align-items:center;padding:10px 14px;gap:10px;border:0}
+  .run{height:72px;min-width:25%;padding:8px 12px;border-radius:8px;font-size:19px;display:flex;align-items:center;justify-content:center;gap:8px}
+  .status{height:72px;display:flex;align-items:center;justify-content:center;font-size:16px;font-weight:800;color:#30343a;border-radius:4px}
+  .panel .account,.panel .tabs,.panel .panel-content,.panel .stats,.panel .reset,.panel .notice{display:none}
+  .panel.expanded{height:min(72vh,650px);overflow-y:auto}
+  .panel.expanded .account,.panel.expanded .tabs{display:flex;flex:none}
+  .panel.expanded .panel-content{display:grid;min-height:125px;flex:1}
+  .panel.expanded .stats{display:grid;flex:none}
+  .panel.expanded .reset{display:block;flex:none}
+  .panel.expanded .notice{display:block;flex:none}
+  .panel.expanded .panel-toggle{position:sticky;top:0;z-index:2}
+}
+/* Light Mode ON; Light Mode OFF activates dark mode */
+body.dark-mode{--ink:#e6edf8;--muted:#a5b1c4;--line:#354258;--bg:#101827;color:var(--ink);background:#101827}
+body.dark-mode .topbar,body.dark-mode .nav,body.dark-mode .panel,body.dark-mode .bot-card,body.dark-mode .intro,body.dark-mode .side-drawer,body.dark-mode .auth-card,body.dark-mode .panel-toggle{background:#182438;color:#e6edf8;border-color:#354258}
+body.dark-mode .main{background:radial-gradient(ellipse at 45% 10%,#1c2b42 0,#152238 55%,#101827 100%)}
+body.dark-mode .intro h1,body.dark-mode .page-heading h1{color:#91b8ff}
+body.dark-mode .intro p,body.dark-mode .page-heading p,body.dark-mode .notice,body.dark-mode .stat label{color:#a5b1c4}
+body.dark-mode .bot-info h3,body.dark-mode .stat strong,body.dark-mode .status,body.dark-mode .drawer-item,body.dark-mode .drawer-toggle-row{color:#e6edf8}
+body.dark-mode .bot-info,body.dark-mode .stats,body.dark-mode .panel-content{background:#182438}
+body.dark-mode .drawer-item,body.dark-mode .tabs button,body.dark-mode .reset{background:#182438;color:#e6edf8}
+body.dark-mode .drawer-item:hover,body.dark-mode .drawer-item.active{background:#263d56}
+body.dark-mode .tabs button.selected{color:#9bbcff;border-bottom-color:#6c9cff}
+body.dark-mode .status,body.dark-mode .reset{border-color:#354258}
+body.dark-mode .auth-card input{background:#101827;color:#e6edf8;border-color:#43536b}
+
+</style>
 </head>
 <body>
-  <header class="topbar">
-    <a class="brand" href="#"><span class="brand-mark">D</span><span>Trade<span class="accent">Desk</span></span></a>
-    <div class="topbar-right">
-      <span class="connection"><i></i> Demo interface</span>
-      <button class="avatar" aria-label="Profile">U</button>
-    </div>
-  </header>
-
-  <div class="layout">
-    <aside class="sidebar">
-      <p class="nav-label">WORKSPACE</p>
-      <a class="nav-item active" href="#"><span>▦</span> Overview</a>
-      <a class="nav-item" href="#markets"><span>↗</span> Markets</a>
-      <a class="nav-item" href="#watchlist"><span>☆</span> Watchlist</a>
-      <a class="nav-item" href="#activity"><span>◷</span> Activity</a>
-      <div class="sidebar-note">
-        <strong>Getting started</strong>
-        <p>This is a front-end starter. No live account or trades are connected yet.</p>
-      </div>
-    </aside>
-
-    <main class="main">
-      <section class="welcome">
-        <div>
-          <p class="eyebrow">TRADING WORKSPACE</p>
-          <h1>Market overview</h1>
-          <p class="muted">A clear view of your selected markets.</p>
-        </div>
-        <span class="demo-pill">PAPER / DEMO UI</span>
-      </section>
-
-      <section class="summary-grid" aria-label="Account summary">
-        <article class="stat-card">
-          <p class="stat-label">Demo balance</p>
-          <h2 id="balance">$10,000.00</h2>
-          <span class="stat-foot">Illustrative value only</span>
-        </article>
-        <article class="stat-card">
-          <p class="stat-label">Open positions</p>
-          <h2>0</h2>
-          <span class="stat-foot">No positions opened</span>
-        </article>
-        <article class="stat-card">
-          <p class="stat-label">Today's P/L</p>
-          <h2 class="positive">$0.00</h2>
-          <span class="stat-foot">Demo placeholder</span>
-        </article>
-      </section>
-
-      <section class="content-grid">
-        <article class="panel chart-panel" id="markets">
-          <div class="panel-heading">
-            <div>
-              <p class="eyebrow">MARKET WATCH</p>
-              <h2>Selected market</h2>
-            </div>
-            <select id="market-select" aria-label="Choose market">
-              <option value="Volatility 100 Index">Volatility 100 Index</option>
-              <option value="Volatility 75 Index">Volatility 75 Index</option>
-              <option value="EUR/USD">EUR/USD</option>
-              <option value="Gold">Gold</option>
-            </select>
-          </div>
-          <div class="chart-placeholder">
-            <div class="chart-topline"><span id="chart-market">Volatility 100 Index</span><span class="chart-tag">SAMPLE VIEW</span></div>
-            <svg viewBox="0 0 760 260" role="img" aria-label="Decorative sample price chart">
-              <defs>
-                <linearGradient id="area" x1="0" x2="0" y1="0" y2="1">
-                  <stop offset="0" stop-color="#28c995" stop-opacity=".25"/>
-                  <stop offset="1" stop-color="#28c995" stop-opacity="0"/>
-                </linearGradient>
-              </defs>
-              <g class="grid-lines">
-                <path d="M0 40H760 M0 95H760 M0 150H760 M0 205H760"/>
-              </g>
-              <path class="chart-area" d="M0 190 L55 166 L100 178 L145 130 L190 145 L235 102 L280 125 L325 85 L370 105 L415 65 L460 90 L505 58 L550 82 L595 42 L640 70 L690 32 L760 48 L760 260 L0 260Z"/>
-              <path class="chart-line" d="M0 190 L55 166 L100 178 L145 130 L190 145 L235 102 L280 125 L325 85 L370 105 L415 65 L460 90 L505 58 L550 82 L595 42 L640 70 L690 32 L760 48"/>
-            </svg>
-            <p class="chart-disclaimer">Illustrative chart only — not live market data.</p>
-          </div>
-          <div class="timeframes"><button class="time active">1H</button><button class="time">4H</button><button class="time">1D</button><button class="time">1W</button></div>
-        </article>
-
-        <article class="panel watchlist" id="watchlist">
-          <div class="panel-heading"><div><p class="eyebrow">YOUR LIST</p><h2>Watchlist</h2></div><span class="count">4</span></div>
-          <div class="market-row"><div><strong>Volatility 100</strong><small>Synthetic index</small></div><span class="price">Sample</span></div>
-          <div class="market-row"><div><strong>Volatility 75</strong><small>Synthetic index</small></div><span class="price">Sample</span></div>
-          <div class="market-row"><div><strong>EUR/USD</strong><small>Forex</small></div><span class="price">Sample</span></div>
-          <div class="market-row"><div><strong>Gold</strong><small>Commodity</small></div><span class="price">Sample</span></div>
-          <p class="small-muted">Prices will appear here after a market-data provider is connected.</p>
-        </article>
-      </section>
-
-      <section class="panel activity-panel" id="activity">
-        <div class="panel-heading"><div><p class="eyebrow">RECENT EVENTS</p><h2>Activity</h2></div></div>
-        <div class="empty-state"><span class="empty-icon">◷</span><strong>No activity yet</strong><p>Your demo activity will appear here when this feature is implemented.</p></div>
-      </section>
-
-      <footer>TradeDesk is an independent, unfinished third-party interface concept. It is not an official Deriv product and does not execute trades.</footer>
-    </main>
+<header class="topbar">
+  <button class="hamburger" id="menuButton" aria-label="Open menu"><span></span><span></span><span></span></button>
+  <div class="brand">SUCCESSFULAPP <small style="font-size:9px;color:#7c8ca8;font-weight:600">TRADING HUB</small></div>
+  <div class="top-actions"><button id="loginOpen">Log in</button><button id="signupOpen">Sign up</button></div>
+</header>
+<div class="drawer-overlay" id="drawerOverlay"></div>
+<aside class="side-drawer" id="sideDrawer" aria-label="Main menu">
+  <div class="drawer-heading"><strong>Successfulapp</strong><button id="drawerClose" aria-label="Close menu">×</button></div>
+  <button class="drawer-item active" data-section="Free Bots"><span>▦</span>Free Bots</button>
+  <button class="drawer-item" data-section="Bulk Trader"><span>▱</span>Bulk Trader</button>
+  <button class="drawer-item" data-section="Premium Bots"><span>●</span>Premium Bots</button>
+  <button class="drawer-item" data-section="Dashboard"><span>▥</span>Dashboard</button>
+  <button class="drawer-item" data-section="Bot Builder"><span>♧</span>Bot Builder</button>
+  <button class="drawer-item" data-section="Speed Lab"><span>ϟ</span>Speed Lab</button>
+  <button class="drawer-item" data-section="Olympus Sniper"><span>ϟ</span>Olympus Sniper</button>
+  <button class="drawer-item" data-section="Pro Hedge"><span>◫</span>Pro Hedge</button>
+  <button class="drawer-item" data-section="Charts"><span>⌁</span>Charts</button>
+  <button class="drawer-item" data-section="Manual DTrader"><span>⚑</span>Manual DTrader</button>
+  <div class="drawer-toggle-row">☼ &nbsp; Light Mode <button class="drawer-switch on" id="lightToggle"></button></div>
+  <div class="drawer-toggle-row">⛶ &nbsp; Full screen <button class="drawer-switch" id="fullscreenToggle"></button></div>
+  <div class="drawer-divider"></div>
+  <button class="drawer-item" id="drawerLogin"><span>●</span>Log in</button>
+  <button class="drawer-item" id="drawerSignup"><span>●</span>Sign up</button>
+</aside>
+<div class="auth-overlay" id="authOverlay">
+  <form class="auth-card" id="authForm">
+    <button type="button" class="auth-close" id="authClose">×</button>
+    <h2 id="authTitle">Log in</h2>
+    <p id="authDescription">Enter your email and password.</p>
+    <label>Email address</label><input type="email" id="authEmail" placeholder="you@example.com" autocomplete="email" required>
+    <label>Password</label><input type="password" id="authPassword" placeholder="Enter password" autocomplete="current-password" required>
+    <button class="auth-submit" type="submit" id="authSubmit">Log in</button>
+    <p class="auth-foot">Demo form only. Secure authentication must be connected before real accounts can be used.</p>
+  </form>
+</div>
+<input type="file" id="xmlPicker" accept=".xml,application/xml,text/xml" hidden>
+<nav class="nav" aria-label="Main navigation">
+  <a class="active" href="#free-bots">Free Bots</a><a href="#bulk">☰ Bulk Trader</a><a href="#premium">★ Premium Bots</a><a href="#dashboard">▦ Dashboard</a><a href="#builder">♧ Bot Builder</a><a href="#dcircles">◎ D-Circles</a><a href="#speed">ϟ Speed Lab</a><a href="#olympus">◉ Olympus Sniper</a><a href="#hedge">▥ Pro Hedge</a><a href="#charts">▧ Charts</a><a href="#manual">▤ Manual DTrader</a><a href="#tutorials">▣ Tutorials</a><a href="#copy">⟳ Copy Trading</a>
+</nav>
+<div class="layout">
+<main class="main" id="free-bots">
+  <section class="intro"><h1>Successfulapp</h1><strong>Free bots</strong><p>Choose a demo bot and explore its settings — no setup, no noise.</p></section>
+  <section class="bot-grid" id="botGrid"></section>
+</main>
+<aside class="panel" id="tradePanel">
+  <button class="panel-toggle" id="panelToggle" aria-expanded="false" aria-label="Expand trading panel">⌃</button>
+  <div class="panel-head"><button class="run" id="runBtn">▶ Run</button><div class="status" id="status">Bot is not running</div></div>
+  <div class="account"><span>Demo account</span><span>•••••• &nbsp; <b style="color:#2c9d84">Demo</b></span></div>
+  <div class="tabs"><button class="selected" data-tab="Summary">Summary</button><button data-tab="Transactions">Transactions</button><button data-tab="Journal">Journal</button></div>
+  <div class="panel-content" id="panelContent">When you're ready to explore, select a bot. This preview does not place trades.</div>
+  <div class="stats">
+    <div class="stat"><label>Total stake</label><strong>0.00 AUD</strong></div><div class="stat"><label>Total payout</label><strong>0.00 AUD</strong></div><div class="stat"><label>No. of runs</label><strong>0</strong></div>
+    <div class="stat"><label>Contracts lost</label><strong>0</strong></div><div class="stat"><label>Contracts won</label><strong>0</strong></div><div class="stat"><label>Total profit/loss</label><strong>0.00 AUD</strong></div>
   </div>
-  <script src="app.js"></script>
+  <button class="reset" id="resetBtn">Reset preview</button>
+  <div class="notice">Demo interface only · No live trading or financial transactions</div>
+</aside>
+</div>
+<div class="toast" id="toast" role="status"></div>
+<script>
+const bots=[
+ ['Over Destroyer V2','OVER / UNDER','red'],['Under Destroyer V2','OVER / UNDER','blue'],['Over Destroyer V3','OVER / UNDER','gold'],
+ ['Digit Rise Helper','OVER / UNDER','teal'],['Smart Digit Finder','OVER / UNDER','violet'],['Over & Under Mix','OVER / UNDER','green'],
+ ['Digit Pattern Guide','DIGIT ANALYSIS','blue'],['Trend Watcher','MARKET ANALYSIS','teal'],['Signal Practice Bot','PRACTICE','violet']
+];
+const grid=document.getElementById('botGrid');
+bots.forEach((b,i)=>{const card=document.createElement('article');card.className='bot-card';card.innerHTML=`<div class="art"><span class="tag">${b[1]}</span><div class="digits">0&nbsp; 1&nbsp; 2&nbsp; 3&nbsp; 4&nbsp; 5&nbsp; 6&nbsp; 7&nbsp; 8&nbsp; 9</div><div class="chartline"></div><div class="robot"><i class="arm left"></i><i class="arm right"></i></div></div><div class="bot-info"><div class="access">OPEN ACCESS</div><h3>${b[0]}</h3><button class="load">↓ &nbsp; Load bot</button></div>`;card.querySelector('button').addEventListener('click',()=>{window.pendingBotName=b[0];document.getElementById('xmlPicker').click();});grid.appendChild(card)});
+function notify(msg){const t=document.getElementById('toast');t.textContent=msg;t.classList.add('show');setTimeout(()=>t.classList.remove('show'),2300)}
+
+const tradePanel=document.getElementById('tradePanel');
+const panelToggle=document.getElementById('panelToggle');
+panelToggle.addEventListener('click',()=>{
+  const expanded=tradePanel.classList.toggle('expanded');
+  panelToggle.textContent=expanded?'⌄':'⌃';
+  panelToggle.setAttribute('aria-expanded',String(expanded));
+  panelToggle.setAttribute('aria-label',expanded?'Collapse trading panel':'Expand trading panel');
+});
+
+document.getElementById('runBtn').addEventListener('click',()=>notify('Preview mode only — no trades have been placed.'));
+document.getElementById('resetBtn').addEventListener('click',()=>{document.getElementById('status').textContent='Bot is not running';document.getElementById('panelContent').textContent='Choose a demo bot to view its preview. No trades are placed.';document.querySelectorAll('.bot-card').forEach(x=>x.style.outline='none');notify('Preview reset.')});
+document.querySelectorAll('.tabs button').forEach(btn=>btn.addEventListener('click',()=>{document.querySelectorAll('.tabs button').forEach(x=>x.classList.remove('selected'));btn.classList.add('selected');const tab=btn.dataset.tab;document.getElementById('panelContent').textContent=tab==='Summary'?'Choose a demo bot to view its preview. No trades are placed.':tab+' will appear here when demo data is added.';}));
+
+const drawer=document.getElementById('sideDrawer'),drawerOverlay=document.getElementById('drawerOverlay');
+function openDrawer(){drawer.classList.add('open');drawerOverlay.classList.add('open')}
+function closeDrawer(){drawer.classList.remove('open');drawerOverlay.classList.remove('open')}
+document.getElementById('menuButton').addEventListener('click',openDrawer);
+document.getElementById('drawerClose').addEventListener('click',closeDrawer);
+drawerOverlay.addEventListener('click',closeDrawer);
+function openAuth(mode){closeDrawer();document.getElementById('authTitle').textContent=mode==='signup'?'Sign up':'Log in';document.getElementById('authDescription').textContent=mode==='signup'?'Create your account with an email and password.':'Enter your email and password.';document.getElementById('authSubmit').textContent=mode==='signup'?'Create account':'Log in';document.getElementById('authOverlay').classList.add('open')}
+document.getElementById('loginOpen').addEventListener('click',()=>openAuth('login'));
+document.getElementById('signupOpen').addEventListener('click',()=>openAuth('signup'));
+document.getElementById('drawerLogin').addEventListener('click',()=>openAuth('login'));
+document.getElementById('drawerSignup').addEventListener('click',()=>openAuth('signup'));
+document.getElementById('authClose').addEventListener('click',()=>document.getElementById('authOverlay').classList.remove('open'));
+document.getElementById('authOverlay').addEventListener('click',e=>{if(e.target.id==='authOverlay')e.currentTarget.classList.remove('open')});
+document.getElementById('authForm').addEventListener('submit',e=>{e.preventDefault();notify('Credentials form ready — connect secure authentication to enable login.');});
+document.querySelectorAll('.drawer-item[data-section]').forEach(btn=>btn.addEventListener('click',()=>{const section=btn.dataset.section;document.querySelectorAll('.drawer-item[data-section]').forEach(x=>x.classList.toggle('active',x===btn));closeDrawer();if(section==='Free Bots'){document.getElementById('xmlPicker').click()}else{notify(section+' section selected. The original dashboard layout is unchanged.')}}));
+const lightToggle=document.getElementById('lightToggle');
+lightToggle.setAttribute('aria-pressed','true');
+lightToggle.addEventListener('click',e=>{
+  const lightIsOn=e.currentTarget.classList.toggle('on');
+  document.body.classList.toggle('dark-mode',!lightIsOn);
+  e.currentTarget.setAttribute('aria-pressed',String(lightIsOn));
+  notify(lightIsOn?'Light mode activated':'Dark mode activated');
+});
+document.getElementById('fullscreenToggle').addEventListener('click',async e=>{e.currentTarget.classList.toggle('on');try{if(!document.fullscreenElement)await document.documentElement.requestFullscreen();else await document.exitFullscreen()}catch(err){notify('Full screen is not supported in this browser.')}});
+document.getElementById('xmlPicker').addEventListener('change',async e=>{const file=e.target.files[0];if(!file)return;if(!file.name.toLowerCase().endsWith('.xml')){notify('Please select an XML file.');e.target.value='';return}try{const xml=await file.text();if(!xml.trim().startsWith('<')){notify('This file does not appear to be valid XML.');return}document.getElementById('status').textContent='XML file selected';document.getElementById('panelContent').textContent=(window.pendingBotName?window.pendingBotName+' — ':'')+file.name+' selected. The file has been read locally; connect the Deriv Bot interface to load and run it.';notify(file.name+' selected successfully.')}catch(err){notify('Could not read the selected file.')}e.target.value='';});
+
+</script>
 </body>
 </html>
