@@ -181,9 +181,15 @@ let derivState = { token: null, loginid: null, currency: 'USD', balance: 0 };
 
 function notify(msg){const t=document.getElementById('toast');t.textContent=msg;t.classList.add('show');setTimeout(()=>t.classList.remove('show'),2600)}
 
-// 1. Redirect straight to Deriv OAuth
+// 1. Redirect straight to Deriv OAuth with explicit redirect_uri
 function startDerivOAuth(){
-  window.location.href = `https://oauth.deriv.com/oauth2/authorize?app_id=${DERIV_APP_ID}&l=EN&brand=deriv`;
+  const params = new URLSearchParams({
+    app_id: DERIV_APP_ID,
+    l: 'EN',
+    brand: 'deriv',
+    redirect_uri: REDIRECT_URI
+  });
+  window.location.href = `https://oauth.deriv.com/oauth2/authorize?${params.toString()}`;
 }
 
 function openDerivSignup(){
@@ -191,15 +197,32 @@ function openDerivSignup(){
   startDerivOAuth();
 }
 
-// 2. Capture OAuth token on return from Deriv & clean URL bar
+// 2. Capture OAuth token or authorization code on return from Deriv & clean URL bar
 function handleDerivRedirect(){
-  const params = new URLSearchParams(window.location.search);
-  const token1 = params.get('token1');
-  const acct1 = params.get('acct1');
+  const searchParams = new URLSearchParams(window.location.search);
+  const hashString = window.location.hash.startsWith('#') ? window.location.hash.slice(1) : '';
+  const hashParams = new URLSearchParams(hashString);
+
+  const token1 = searchParams.get('token1') || hashParams.get('token1');
+  const acct1 = searchParams.get('acct1') || hashParams.get('acct1');
+  const authCode = searchParams.get('code') || hashParams.get('code');
+  const oauthError = searchParams.get('error_description') || searchParams.get('error') || hashParams.get('error');
+
+  if(oauthError){
+    notify('Deriv login notice: ' + oauthError);
+    window.history.replaceState({}, document.title, REDIRECT_URI);
+    return;
+  }
+
   if(token1){
     sessionStorage.setItem('deriv_token', token1);
     if(acct1) sessionStorage.setItem('deriv_acct', acct1);
     window.history.replaceState({}, document.title, REDIRECT_URI);
+  } else if(authCode){
+    sessionStorage.setItem('deriv_auth_code', authCode);
+    window.history.replaceState({}, document.title, REDIRECT_URI);
+    document.getElementById('panelNotice').textContent = 'Authorization code received; server token exchange required.';
+    notify('Deriv authorization code received.');
   }
 }
 
