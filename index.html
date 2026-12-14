@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="theme-color" content="#f5f7fc">
-<meta name="deriv-site-verification" content="3ab5fbeb1375feb371896e7e927fb5dcc529d88caebe1608dc4bf0abd33b23cc">
+  <meta name="deriv-site-verification" content="3ab5fbeb1375feb371896e7e927fb5dcc529d88caebe1608dc4bf0abd33b23cc">
 <title>Successfulapp | Free Bots</title>
 <style>
 :root{--blue:#2464d8;--blue2:#4b82ee;--ink:#19345f;--muted:#6d7890;--line:#e6ebf4;--bg:#f4f6fb}
@@ -76,6 +76,7 @@
 .auth-submit{width:100%;margin-top:20px;padding:12px;border:0;border-radius:8px;background:#2864d5;color:#fff;font-weight:800;cursor:pointer}
 .auth-foot{font-size:10px!important;margin-bottom:0}
 
+/* Collapsible bottom trading panel, matching the supplied mobile screenshot */
 .panel-toggle{display:none}
 @media(max-width:720px){
   .layout{display:block;padding:10px 10px 132px}
@@ -93,6 +94,7 @@
   .panel.expanded .notice{display:block;flex:none}
   .panel.expanded .panel-toggle{position:sticky;top:0;z-index:2}
 }
+/* Light Mode ON; Light Mode OFF activates dark mode */
 body.dark-mode{--ink:#e6edf8;--muted:#a5b1c4;--line:#354258;--bg:#101827;color:var(--ink);background:#101827}
 body.dark-mode .topbar,body.dark-mode .nav,body.dark-mode .panel,body.dark-mode .bot-card,body.dark-mode .intro,body.dark-mode .side-drawer,body.dark-mode .auth-card,body.dark-mode .panel-toggle{background:#182438;color:#e6edf8;border-color:#354258}
 body.dark-mode .main{background:radial-gradient(ellipse at 45% 10%,#1c2b42 0,#152238 55%,#101827 100%)}
@@ -176,12 +178,9 @@ body.dark-mode .auth-card input{background:#101827;color:#e6edf8;border-color:#4
 const DERIV_APP_ID = '35erQ12d6tVweDi9VWqYQ';
 const DERIV_AUTH_URL = 'https://auth.deriv.com/oauth2/auth';
 const DERIV_TOKEN_URL = 'https://auth.deriv.com/oauth2/token';
-const REDIRECT_URI = 'https://deriv-trading-platform-eafr.onrender.com/';
+const REDIRECT_URI = 'https://deriv-trading-platform-eafr.onrender.com';
 const OAUTH_SCOPE = 'trade';
-
 let derivWS = null;
-let derivReconnectTimer = null;
-let derivReconnectAttempts = 0;
 let derivState = { token: null, loginid: null, currency: 'USD', balance: 0 };
 
 function notify(msg){const t=document.getElementById('toast');t.textContent=msg;t.classList.add('show');setTimeout(()=>t.classList.remove('show'),2600)}
@@ -202,6 +201,7 @@ async function generateCodeChallenge(codeVerifier){
     .replace(/=+$/, '');
 }
 
+// 1. Redirect to Deriv OAuth 2.0 PKCE endpoint with explicit redirect_uri
 async function startDerivOAuth(){
   const state = generateRandomString(32);
   const codeVerifier = generateRandomString(64);
@@ -227,6 +227,7 @@ function openDerivSignup(){
   startDerivOAuth();
 }
 
+// 2. Capture OAuth 2.0 code/state on return from Deriv, exchange for token, & clean URL bar
 async function handleDerivRedirect(){
   const searchParams = new URLSearchParams(window.location.search);
   const hashString = window.location.hash.startsWith('#') ? window.location.hash.slice(1) : '';
@@ -285,29 +286,24 @@ async function handleDerivRedirect(){
     if(tokenData.refresh_token){
       sessionStorage.setItem('deriv_refresh_token', tokenData.refresh_token);
     }
+    initDerivConnection();
   } catch (err) {
     document.getElementById('panelNotice').textContent = 'Network error during Deriv token exchange.';
     notify('Network error during token exchange.');
   }
 }
 
+// 3. Connect WebSocket & authorize user account
 function initDerivConnection(){
   const token = sessionStorage.getItem('deriv_token');
   if(!token) return;
 
-  if(derivReconnectTimer){
-    clearTimeout(derivReconnectTimer);
-    derivReconnectTimer = null;
-  }
-
   if(derivWS && (derivWS.readyState === WebSocket.OPEN || derivWS.readyState === WebSocket.CONNECTING)){
-    derivWS.close(1000, 'Reinitializing');
+    derivWS.close();
   }
 
   derivWS = new WebSocket(`wss://ws.derivws.com/websockets/v3?app_id=${DERIV_APP_ID}`);
-
   derivWS.onopen = () => {
-    derivReconnectAttempts = 0;
     derivWS.send(JSON.stringify({ authorize: token }));
   };
 
@@ -316,8 +312,6 @@ function initDerivConnection(){
     if(data.error){
       notify('Deriv error: ' + data.error.message);
       sessionStorage.removeItem('deriv_token');
-      derivState = { token: null, loginid: null, currency: 'USD', balance: 0 };
-      document.getElementById('panelNotice').textContent = 'Session expired or invalid. Please log in again.';
       return;
     }
 
@@ -331,23 +325,8 @@ function initDerivConnection(){
 
     if(data.msg_type === 'balance'){
       derivState.balance = Number(data.balance.balance);
-      updateConnectedUI(
-        derivState.loginid,
-        data.balance.currency,
-        derivState.balance,
-        derivState.loginid ? derivState.loginid.startsWith('VRTC') : false
-      );
+      updateConnectedUI(derivState.loginid, data.balance.currency, derivState.balance, derivState.loginid.startsWith('VRTC'));
     }
-  };
-
-  derivWS.onclose = (event) => {
-    if(event.code === 1000 || !sessionStorage.getItem('deriv_token')) return;
-    if(derivReconnectAttempts >= 3){
-      document.getElementById('panelNotice').textContent = 'Connection paused after retries. Refresh or log in again.';
-      return;
-    }
-    derivReconnectAttempts += 1;
-    derivReconnectTimer = setTimeout(initDerivConnection, 6000);
   };
 }
 
@@ -364,8 +343,6 @@ function updateConnectedUI(loginid, currency, balance, isVirtual){
     sessionStorage.removeItem('deriv_token');
     sessionStorage.removeItem('deriv_refresh_token');
     sessionStorage.removeItem('deriv_acct');
-    if(derivReconnectTimer) clearTimeout(derivReconnectTimer);
-    if(derivWS) derivWS.close(1000, 'Logged out');
     window.location.reload();
   });
 
@@ -376,6 +353,7 @@ function updateConnectedUI(loginid, currency, balance, isVirtual){
   document.getElementById('panelNotice').textContent = `Live Deriv session active (${loginid})`;
 }
 
+// Bot cards grid
 const bots=[
  ['Over Destroyer V2','OVER / UNDER','red'],['Under Destroyer V2','OVER / UNDER','blue'],['Over Destroyer V3','OVER / UNDER','gold'],
  ['Digit Rise Helper','OVER / UNDER','teal'],['Smart Digit Finder','OVER / UNDER','violet'],['Over & Under Mix','OVER / UNDER','green'],
@@ -410,6 +388,7 @@ document.getElementById('menuButton').addEventListener('click',openDrawer);
 document.getElementById('drawerClose').addEventListener('click',closeDrawer);
 drawerOverlay.addEventListener('click',closeDrawer);
 
+// Wire all Login / Signup buttons directly to Deriv OAuth
 document.getElementById('loginOpen').addEventListener('click', startDerivOAuth);
 document.getElementById('signupOpen').addEventListener('click', startDerivOAuth);
 document.getElementById('drawerLogin').addEventListener('click', startDerivOAuth);
