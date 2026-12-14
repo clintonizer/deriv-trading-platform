@@ -20,8 +20,10 @@ const state = {
 };
 
 let ws = null;
+let reconnectTimer = null;
+let reconnectAttempts = 0;
 
-// DOM Elements
+// DOM Elements (guarded so standalone or partial pages never throw)
 const balanceDisplay = document.getElementById('balanceDisplay');
 const apiStatus = document.getElementById('apiStatus');
 const connectApiBtn = document.getElementById('connectApiBtn');
@@ -33,7 +35,7 @@ const payoutDisplay = document.getElementById('payoutDisplay');
 const profitDisplay = document.getElementById('profitDisplay');
 const tradeHistoryBody = document.getElementById('tradeHistoryBody');
 const canvas = document.getElementById('tickChart');
-const ctx = canvas.getContext('2d');
+const ctx = canvas ? canvas.getContext('2d') : null;
 
 function formatMoney(num, currency = state.currency) {
   return `${currency} ${Number(num).toLocaleString('en-US', {
@@ -43,12 +45,13 @@ function formatMoney(num, currency = state.currency) {
 }
 
 function updatePayout() {
+  if (!stakeInput) return;
   const stake = parseFloat(stakeInput.value) || 0;
   const payout = stake * 1.95;
-  payoutDisplay.textContent = formatMoney(payout);
-  profitDisplay.textContent = '+' + formatMoney(payout - stake);
+  if (payoutDisplay) payoutDisplay.textContent = formatMoney(payout);
+  if (profitDisplay) profitDisplay.textContent = '+' + formatMoney(payout - stake);
 }
-stakeInput.addEventListener('input', updatePayout);
+if (stakeInput) stakeInput.addEventListener('input', updatePayout);
 
 function generateRandomString(length = 64) {
   const charset = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~';
@@ -147,21 +150,26 @@ async function captureOAuthToken() {
 
 // 3. Connect to Deriv Live WebSocket API
 function connectWebSocket() {
+  if (reconnectTimer) {
+    clearTimeout(reconnectTimer);
+    reconnectTimer = null;
+  }
+
   if (ws && (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING)) {
-    ws.close();
+    ws.close(1000, 'Reconnecting');
   }
 
   ws = new WebSocket(`wss://ws.derivws.com/websockets/v3?app_id=${DERIV_APP_ID}`);
 
   ws.onopen = () => {
-    apiStatus.innerHTML = `<span class="dot online"></span> Live Feed Connected`;
+    reconnectAttempts = 0;
+    if (apiStatus) apiStatus.innerHTML = `<span class="dot online"></span> Live Feed Connected`;
 
     const savedToken = sessionStorage.getItem('deriv_token');
     if (savedToken) {
       ws.send(JSON.stringify({ authorize: savedToken }));
     }
 
-    // Subscribe to all watchlist symbols for live prices
     Object.keys(state.markets).forEach((sym) => {
       ws.send(JSON.stringify({ ticks: sym, subscribe: 1 }));
     });
@@ -172,33 +180,31 @@ function connectWebSocket() {
 
     if (data.error) {
       console.error('Deriv API Error:', data.error.message);
-      alert(`Deriv Error: ${data.error.message}`);
+      sessionStorage.removeItem('deriv_token');
+      state.loginId = null;
+      if (apiStatus) apiStatus.innerHTML = `<span class="dot offline"></span> Authorization Failed`;
       return;
     }
 
-    // Account Authorized
     if (data.msg_type === 'authorize') {
       const { balance, currency, loginid } = data.authorize;
       state.balance = parseFloat(balance);
       state.currency = currency;
       state.loginId = loginid;
 
-      balanceDisplay.textContent = formatMoney(state.balance, currency);
-      apiStatus.innerHTML = `<span class="dot online"></span> ${loginid}`;
-      connectApiBtn.textContent = 'Switch Account';
+      if (balanceDisplay) balanceDisplay.textContent = formatMoney(state.balance, currency);
+      if (apiStatus) apiStatus.innerHTML = `<span class="dot online"></span> ${loginid}`;
+      if (connectApiBtn) connectApiBtn.textContent = 'Switch Account';
       updatePayout();
 
-      // Subscribe to live balance updates
       ws.send(JSON.stringify({ balance: 1, subscribe: 1 }));
     }
 
-    // Live Balance Updates
     if (data.msg_type === 'balance') {
       state.balance = parseFloat(data.balance.balance);
-      balanceDisplay.textContent = formatMoney(state.balance, data.balance.currency);
+      if (balanceDisplay) balanceDisplay.textContent = formatMoney(state.balance, data.balance.currency);
     }
 
-    // Live Market Ticks
     if (data.msg_type === 'tick') {
       const sym = data.tick.symbol;
       const price = Number(data.tick.quote);
@@ -216,14 +222,13 @@ function connectWebSocket() {
         priceEl.className = `price ${price >= prevPrice ? 'up' : 'down'}`;
       }
 
-      if (sym === state.activeSymbol) {
+      if (sym === state.activeSymbol && spotPriceEl) {
         spotPriceEl.textContent = price.toFixed(2);
         spotPriceEl.style.color = price >= prevPrice ? '#00c805' : '#ff3b30';
         drawChart();
       }
     }
 
-    // Contract Purchase Confirmation
     if (data.msg_type === 'buy') {
       const contractId = data.buy.contract_id;
       const buyPrice = data.buy.buy_price;
@@ -231,7 +236,6 @@ function connectWebSocket() {
       ws.send(JSON.stringify({ proposal_open_contract: 1, contract_id: contractId, subscribe: 1 }));
     }
 
-    // Live Contract Settlement
     if (data.msg_type === 'proposal_open_contract') {
       const poc = data.proposal_open_contract;
       if (poc.is_sold) {
@@ -247,13 +251,18 @@ function connectWebSocket() {
     }
   };
 
-  ws.onclose = () => {
-    apiStatus.innerHTML = `<span class="dot offline"></span> Disconnected — Reconnecting...`;
-    setTimeout(connectWebSocket, 3000);
+  ws.onclose = (event) => {
+    if (event.code === 1000) return;
+    if (reconnectAttempts >= 3) {
+      if (apiStatus) apiStatus.innerHTML = `<span class="dot offline"></span> Disconnected (Retry limit reached)`;
+      return;
+    }
+    reconnectAttempts += 1;
+    if (apiStatus) apiStatus.innerHTML = `<span class="dot offline"></span> Disconnected — Reconnecting...`;
+    reconnectTimer = setTimeout(connectWebSocket, 6000);
   };
 }
 
-// Market Selection
 document.querySelectorAll('.market-item').forEach((item) => {
   item.addEventListener('click', () => {
     document.querySelectorAll('.market-item').forEach((el) => el.classList.remove('active'));
@@ -261,25 +270,26 @@ document.querySelectorAll('.market-item').forEach((item) => {
 
     state.activeSymbol = item.dataset.symbol;
     state.activeName = item.dataset.name;
-    activeMarketName.textContent = state.activeName;
-    activeMarketSymbol.textContent = state.activeSymbol;
+    if (activeMarketName) activeMarketName.textContent = state.activeName;
+    if (activeMarketSymbol) activeMarketSymbol.textContent = state.activeSymbol;
 
     const currentPrice = state.markets[state.activeSymbol].price;
-    spotPriceEl.textContent = currentPrice ? currentPrice.toFixed(2) : 'Loading...';
+    if (spotPriceEl) spotPriceEl.textContent = currentPrice ? currentPrice.toFixed(2) : 'Loading...';
     drawChart();
   });
 });
 
-// Execute Real/Demo WebSocket Trade
 function executeDerivTrade(direction) {
   if (!state.loginId) {
     alert('Click "Connect Deriv API" to log in with your Deriv account first.');
     return;
   }
 
-  const stake = parseFloat(stakeInput.value);
-  const duration = parseInt(document.getElementById('durationInput').value, 10) || 5;
-  const selectedType = document.getElementById('contractType').value;
+  const stake = parseFloat(stakeInput ? stakeInput.value : 0);
+  const durationEl = document.getElementById('durationInput');
+  const typeEl = document.getElementById('contractType');
+  const duration = durationEl ? parseInt(durationEl.value, 10) || 5 : 5;
+  const selectedType = typeEl ? typeEl.value : 'CALL';
 
   let contractType = selectedType;
   let barrier = undefined;
@@ -310,6 +320,7 @@ function executeDerivTrade(direction) {
 }
 
 function logTradeRow(contractId, symbol, type, stake) {
+  if (!tradeHistoryBody) return;
   const emptyRow = tradeHistoryBody.querySelector('.empty-row');
   if (emptyRow) emptyRow.remove();
 
@@ -325,8 +336,8 @@ function logTradeRow(contractId, symbol, type, stake) {
   tradeHistoryBody.prepend(row);
 }
 
-// Draw Live Tick Chart
 function drawChart() {
+  if (!canvas || !ctx) return;
   const dpr = window.devicePixelRatio || 1;
   const rect = canvas.getBoundingClientRect();
   canvas.width = rect.width * dpr;
@@ -367,16 +378,19 @@ function drawChart() {
   ctx.stroke();
 }
 
-// Button Bindings
-connectApiBtn.addEventListener('click', loginWithDeriv);
-document.getElementById('buyUpBtn').addEventListener('click', () => executeDerivTrade('UP'));
-document.getElementById('buyDownBtn').addEventListener('click', () => executeDerivTrade('DOWN'));
-document.getElementById('clearHistoryBtn').addEventListener('click', () => {
-  tradeHistoryBody.innerHTML = `<tr class="empty-row"><td colspan="6">No trades executed yet.</td></tr>`;
-});
+if (connectApiBtn) connectApiBtn.addEventListener('click', loginWithDeriv);
+const buyUpBtn = document.getElementById('buyUpBtn');
+const buyDownBtn = document.getElementById('buyDownBtn');
+const clearHistoryBtn = document.getElementById('clearHistoryBtn');
+if (buyUpBtn) buyUpBtn.addEventListener('click', () => executeDerivTrade('UP'));
+if (buyDownBtn) buyDownBtn.addEventListener('click', () => executeDerivTrade('DOWN'));
+if (clearHistoryBtn && tradeHistoryBody) {
+  clearHistoryBtn.addEventListener('click', () => {
+    tradeHistoryBody.innerHTML = `<tr class="empty-row"><td colspan="6">No trades executed yet.</td></tr>`;
+  });
+}
 window.addEventListener('resize', drawChart);
 
-// Initialize
 (async () => {
   await captureOAuthToken();
   connectWebSocket();
