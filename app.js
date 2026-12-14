@@ -1,6 +1,9 @@
 // Deriv App Configuration
 const DERIV_APP_ID = '35erQ12d6tVweDi9VWqYQ';
+const DERIV_AUTH_URL = 'https://auth.deriv.com/oauth2/auth';
+const DERIV_TOKEN_URL = 'https://auth.deriv.com/oauth2/token';
 const REDIRECT_URI = 'https://deriv-trading-platform-eafr.onrender.com/';
+const OAUTH_SCOPE = 'trade';
 
 const state = {
   balance: 0,
@@ -47,26 +50,107 @@ function updatePayout() {
 }
 stakeInput.addEventListener('input', updatePayout);
 
-// 1. OAuth Redirect Login
-function loginWithDeriv() {
-  window.location.href = `https://oauth.deriv.com/oauth2/authorize?app_id=${DERIV_APP_ID}&l=EN&brand=deriv`;
+function generateRandomString(length = 64) {
+  const charset = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~';
+  const randomValues = new Uint8Array(length);
+  crypto.getRandomValues(randomValues);
+  return Array.from(randomValues, (v) => charset[v % charset.length]).join('');
 }
 
-// 2. Capture OAuth Token from Redirect & Clean URL
-function captureOAuthToken() {
-  const params = new URLSearchParams(window.location.search);
-  const token1 = params.get('token1');
-  const acct1 = params.get('acct1');
+async function generateCodeChallenge(codeVerifier) {
+  const encoder = new TextEncoder();
+  const digest = await crypto.subtle.digest('SHA-256', encoder.encode(codeVerifier));
+  return btoa(String.fromCharCode(...new Uint8Array(digest)))
+    .replace(/\+/g, '-')
+    .replace(/\//g, '_')
+    .replace(/=+$/, '');
+}
 
-  if (token1) {
-    sessionStorage.setItem('deriv_token', token1);
-    if (acct1) sessionStorage.setItem('deriv_acct', acct1);
+// 1. OAuth 2.0 PKCE Redirect Login
+async function loginWithDeriv() {
+  const oauthState = generateRandomString(32);
+  const codeVerifier = generateRandomString(64);
+  const codeChallenge = await generateCodeChallenge(codeVerifier);
+
+  sessionStorage.setItem('deriv_oauth_state', oauthState);
+  sessionStorage.setItem('deriv_code_verifier', codeVerifier);
+
+  const authUrl = new URL(DERIV_AUTH_URL);
+  authUrl.searchParams.set('client_id', DERIV_APP_ID);
+  authUrl.searchParams.set('response_type', 'code');
+  authUrl.searchParams.set('redirect_uri', REDIRECT_URI);
+  authUrl.searchParams.set('scope', OAUTH_SCOPE);
+  authUrl.searchParams.set('state', oauthState);
+  authUrl.searchParams.set('code_challenge', codeChallenge);
+  authUrl.searchParams.set('code_challenge_method', 'S256');
+
+  window.location.href = authUrl.toString();
+}
+
+// 2. Capture OAuth 2.0 Code on Return, Exchange for Token, & Clean URL
+async function captureOAuthToken() {
+  const params = new URLSearchParams(window.location.search);
+  const code = params.get('code');
+  const returnedState = params.get('state');
+  const oauthError = params.get('error_description') || params.get('error');
+
+  if (oauthError) {
     window.history.replaceState({}, document.title, REDIRECT_URI);
+    alert(`Deriv OAuth Error: ${oauthError}`);
+    return;
+  }
+
+  if (!code) return;
+
+  const savedState = sessionStorage.getItem('deriv_oauth_state');
+  const codeVerifier = sessionStorage.getItem('deriv_code_verifier');
+
+  sessionStorage.removeItem('deriv_oauth_state');
+  sessionStorage.removeItem('deriv_code_verifier');
+  window.history.replaceState({}, document.title, REDIRECT_URI);
+
+  if (!returnedState || returnedState !== savedState || !codeVerifier) {
+    alert('OAuth state or PKCE verifier check failed. Please click Connect Deriv API again.');
+    return;
+  }
+
+  const body = new URLSearchParams({
+    grant_type: 'authorization_code',
+    client_id: DERIV_APP_ID,
+    code: code,
+    redirect_uri: REDIRECT_URI,
+    code_verifier: codeVerifier
+  });
+
+  try {
+    const response = await fetch(DERIV_TOKEN_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: body.toString()
+    });
+    const tokenData = await response.json();
+
+    if (!response.ok || !tokenData.access_token) {
+      const errMsg = tokenData.error_description || tokenData.error || 'Token exchange failed';
+      alert(`Deriv Token Error: ${errMsg}`);
+      return;
+    }
+
+    sessionStorage.setItem('deriv_token', tokenData.access_token);
+    if (tokenData.refresh_token) {
+      sessionStorage.setItem('deriv_refresh_token', tokenData.refresh_token);
+    }
+  } catch (err) {
+    alert(`Network error during Deriv token exchange: ${err.message}`);
   }
 }
 
 // 3. Connect to Deriv Live WebSocket API
 function connectWebSocket() {
+  if (ws && (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING)) {
+    ws.close();
+  }
+
   ws = new WebSocket(`wss://ws.derivws.com/websockets/v3?app_id=${DERIV_APP_ID}`);
 
   ws.onopen = () => {
@@ -293,5 +377,7 @@ document.getElementById('clearHistoryBtn').addEventListener('click', () => {
 window.addEventListener('resize', drawChart);
 
 // Initialize
-captureOAuthToken();
-connectWebSocket();
+(async () => {
+  await captureOAuthToken();
+  connectWebSocket();
+})();
